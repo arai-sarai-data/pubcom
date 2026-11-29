@@ -36,6 +36,9 @@ def post_list(mode, page):
             return r.text
         except Exception as e:
             err = e
+    if cache.exists() and cache.stat().st_size > 1000:   # 取れなければ前回保存した一覧を使う
+        oc.log("保存済みの一覧を使います", mode, page)
+        return cache.read_text(encoding="utf-8")
     raise oc.DataError("一覧の取得に失敗: Mode=%d Page=%d (%s)" % (mode, page, err))
 
 
@@ -53,10 +56,15 @@ def parse(html):
         t = re.search(r'<h2[^>]*>\s*<a[^>]*>(.*?)</a>', blk, re.S)
         mode = re.search(r"id=(\d+)&amp;Mode=(\d)", blk)
         n = cell(blk, "提出意見数").replace(",", "")
-        items.append({"no": no, "title": re.sub(r"\s+", " ", t.group(1)).strip() if t else "",
+        title = re.sub(r"\s+", " ", t.group(1)).strip() if t else ""
+        # 一覧では意見0件も「－」と表示される（詳細ページでは「0」）。
+        # ただし「意見公募手続を実施しなかった理由」の公示は意見募集をしていないので数えない（None）。
+        if n in ("－", "-", "―", ""):
+            n = None if re.search(r"実施しなかった|実施しない|適用除外", title) else "0"
+        items.append({"no": no, "title": title,
                       "url": (BASE + "/pcm/1040?CLASSNAME=PCM1040&id=%s&Mode=%s" % mode.groups()) if mode else "",
                       "plan": jdate(cell(blk, "案の公示日")), "result": jdate(cell(blk, "結果の公示日")),
-                      "n": int(n) if n.isdigit() else None, "org": cell(blk, "所管省庁")})
+                      "n": int(n) if n and n.isdigit() else None, "org": cell(blk, "所管省庁")})
     return items
 
 
@@ -103,7 +111,7 @@ def run():
         r["result"] = r["result"].isoformat() if r["result"] else ""
         r["plan"] = r["plan"].isoformat() if r["plan"] else ""
     meth = ("e-Govパブリック・コメントの「結果公示案件」「過去案件」の一覧に載っている提出意見数をそのまま数えました。"
-            "提出意見数が「－」の案件（意見公募を実施しなかった理由の公示など）は数えていません。意見の数は、案に対する関心の高さや周知の度合いで大きく変わります。")
+            "一覧で提出意見数が「－」の案件は意見0件として数えています（詳細ページでは「0」と表示されます）。ただし「意見公募手続を実施しなかった理由」の公示は意見募集をしていないので数えていません。意見の数は、案に対する関心の高さや周知の度合いで大きく変わります。")
     R = [{"id": "zero", "tab": "意見0件", "title": "提出意見が0件だった案件の割合が高い府省",
           "desc": "パブコメを実施しても、誰からも意見が届かなかった案件の割合（30件以上の府省）。", "rows": zero, "method": meth,
           "columns": [{"key": "org", "label": "府省"}, {"key": "zero", "label": "意見0件の割合", "type": "num", "fmt": "pct", "bar": True},
