@@ -117,7 +117,7 @@ def run():
           "columns": [{"key": "org", "label": "府省"}, {"key": "zero", "label": "意見0件の割合", "type": "num", "fmt": "pct", "bar": True},
                       {"key": "n", "label": "案件数", "type": "num"}, {"key": "med", "label": "意見数の中央値", "type": "num"},
                       {"key": "sum", "label": "意見数の合計", "type": "num"}], "share_label": "org", "share_value": "zero"},
-         {"id": "most", "tab": "意見が多い", "title": "提出意見が多かったパブコメ", "rows": most, "columns": cols, "method": meth,
+         {"id": "most", "tab": "意見が多い", "title": "提出意見が多かったパブコメ（上位500件）", "rows": [{k: r[k] for k in ("title", "title_url", "n", "org", "result")} for r in most[:500]], "columns": cols, "method": meth,
           "trend": oc.trend(most, "org", 50, "件", "件"), "share_label": "title", "share_value": "n"}]
     meta = {"data_period": "e-Govに掲載の結果公示・過去案件（%s時点）" % oc.today(),
             "stats": [{"label": "数えたパブコメ", "value": len(rows), "unit": "件"},
@@ -125,7 +125,9 @@ def run():
                       {"label": "提出意見の合計", "value": sum(r["n"] for r in rows), "unit": "件"}],
             "sources": [{"name": "e-Govパブリック・コメント（結果公示案件・過去案件）", "org": "デジタル庁・各府省", "url": LIST,
                          "license": "政府標準利用規約（第2.0版）"}]}
-    oc.write(meta, R, search=[{"n": r["title"], "s": r["org"], "u": r["url"], "k": [["提出意見数", str(r["n"])], ["結果の公示日", r["result"]]]} for r in rows])
+    # 検索用は軽くする（直近5年・項目を絞る）
+    recent = [r for r in rows if r["result"] >= str(dt.date.today().year - 5)]
+    oc.write(meta, R, search=[{"n": r["title"][:90], "s": r["org"] + "・" + r["result"][:4], "u": r["url"], "k": [["提出意見数", "%d件" % r["n"]]]} for r in recent])
 
 
 if __name__ == "__main__":
